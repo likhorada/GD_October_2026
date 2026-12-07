@@ -1,0 +1,26 @@
+keys,en,ru
+MENU_SUBTITLE,Prototype,Прототип
+MENU_START,Start game,Начать игру
+MENU_SETTINGS,Settings,Настройки
+MENU_EXIT,Exit,Выход
+MENU_CONTROLS,"Vertical hair: W/S crawl, A/D swing. Horizontal hair: A/D crawl. Space: switch at crossings / launch at swing peak. Esc — menu","Вертикальный волос: W/S — ползти, A/D — раскачка. Горизонтальный: A/D — ползти. Space на пересечении — переключение, в пике — разлёт. Esc — меню"
+INTRO_QUOTE,"Waking up one morning after a restless night, Andrei Pavlovich discovered that he had turned into a terrible insect — a louse — in his son's hair.","Проснувшись однажды утром после беспокойного сна, Андрей Павлович обнаружил, что он в волосах сына превратился в страшное насекомое — вошь."
+INTRO_SKIP,Skip,Пропустить
+HUD_LIVES,Lives: %d/%d,Жизни: %d/%d
+HUD_HINT,Esc — pause,Esc — пауза
+PAUSE_TITLE,Pause,Пауза
+PAUSE_RESUME,Resume,Продолжить
+PAUSE_RESTART,Restart,Начать заново
+PAUSE_SETTINGS,Settings,Настройки
+PAUSE_MENU,To menu,В меню
+SETTINGS_TITLE,Settings,Настройки
+SETTINGS_VOLUME,Volume,Громкость
+SETTINGS_LANGUAGE,Language,Язык
+SETTINGS_BACK,Back,Назад
+LANG_RU,Russian,Русский
+LANG_EN,English,English
+GAMEOVER_TITLE,The louse died,Вошь погибла
+GAMEOVER_SUB,Out of lives,Жизни кончились
+GAMEOVER_RETRY,Try again,Попробовать снова
+VICTORY_TITLE,Victory!,Победа!
+VICTORY_SUB,"The louse reached the hairline","Вошь добралась до линии роста волос"

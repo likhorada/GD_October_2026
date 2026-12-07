@@ -20,13 +20,33 @@ const DEFAULT_MASTER_VOLUME: float = 0.8
 const DEFAULT_LOCALE: String = "ru"
 const SUPPORTED_LOCALES: PackedStringArray = ["ru", "en"]
 
+# Пути к готовым переводам (их генерирует импортёр lang/translations.csv).
+const TRANSLATION_FILES: Dictionary = {
+	"ru": "res://lang/translations.ru.translation",
+	"en": "res://lang/translations.en.translation",
+}
+
 var master_volume: float = DEFAULT_MASTER_VOLUME
 var locale: String = DEFAULT_LOCALE
 
 
 func _ready() -> void:
-	# При старте игры сразу читаем сохранённые настройки.
+	# Загружаем переводы RU/EN в TranslationServer, затем читаем настройки.
+	_register_translations()
 	load_settings()
+
+
+# Регистрирует все готовые переводы. Можно заменить на автоматическую
+# генерацию из CSV, если в проекте станет много языков.
+func _register_translations() -> void:
+	for lang: String in TRANSLATION_FILES:
+		var path: String = TRANSLATION_FILES[lang]
+		if not ResourceLoader.exists(path):
+			push_warning("Missing translation file: %s" % path)
+			continue
+		var translation: Translation = load(path) as Translation
+		if translation != null:
+			TranslationServer.add_translation(translation)
 
 
 # Чтение настроек из файла (или значения по умолчанию, если файла нет).

@@ -2,22 +2,22 @@
 # MainMenu — экран главного меню (Control — контейнер интерфейса).
 #
 # ДЛЯ НОВИЧКОВ:
-# - Control — базовый тип UI-узлов (кнопки, подписи, панели). Здесь мы
-#   подписываемся на нажатия кнопок и переводим игру в нужную сцену.
-# - %Имя — это "уникальные имена" (unique name): быстрый способ сослаться на
-#   узел из сцены без знания его полного пути.
+# - %Имя — "уникальные имена" узлов из сцены: быстрый доступ без полного пути.
+# - "Начать игру" ведёт на интро, а не сразу в уровень (по ГДД).
+# - Все подписи берутся из tr() — переводятся RU/EN через Settings.
 # =============================================================================
 
 extends Control
 
+@onready var subtitle_label: Label = %Subtitle
 @onready var start_button: Button = %StartButton
 @onready var settings_button: Button = %SettingsButton
 @onready var exit_button: Button = %ExitButton
+@onready var controls_label: Label = %ControlsLabel
 @onready var status_label: Label = %StatusLabel
 
 
 func _ready() -> void:
-	# Подключаем обработчики кнопок (сигнал pressed стреляет при нажатии).
 	start_button.pressed.connect(_on_start_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)
 	exit_button.pressed.connect(_on_exit_pressed)
@@ -26,18 +26,31 @@ func _ready() -> void:
 	exit_button.visible = not OS.has_feature("web")
 	status_label.text = ""
 
+	# При смене языка перерисовываем подписи.
+	Settings.locale_changed.connect(func(_locale: String) -> void: _refresh_texts())
+	_refresh_texts()
+
 	# Фокус на Start, чтобы Enter запускал игру сразу.
 	start_button.grab_focus()
 
 
+# Все подписи по текущему языку.
+func _refresh_texts() -> void:
+	subtitle_label.text = tr("MENU_SUBTITLE")
+	start_button.text = tr("MENU_START")
+	settings_button.text = tr("MENU_SETTINGS")
+	exit_button.text = tr("MENU_EXIT")
+	controls_label.text = tr("MENU_CONTROLS")
+
+
 func _on_start_pressed() -> void:
-	# Новый забег (жизни 3/3) и переход в тестовую сцену.
+	# Новый забег (3 жизни) и путь: меню -> интро -> уровень.
 	GameState.reset_run()
-	SceneRouter.change_scene("res://scenes/dev/HairTest.tscn")
+	SceneRouter.go_to_intro()
 
 
 func _on_settings_pressed() -> void:
-	status_label.text = "Настройки будут добавлены в итерации M3."
+	SceneRouter.go_to_settings()
 
 
 func _on_exit_pressed() -> void:

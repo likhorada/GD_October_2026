@@ -20,6 +20,7 @@ const HAIR_SCENE: PackedScene = preload("res://scenes/game/HairStrand.tscn")
 @onready var _louse: Louse = $Louse
 @onready var _debug_label: Label = %DebugLabel
 @onready var _status_label: Label = %StatusLabel
+@onready var _pause_menu = $PauseMenu
 
 var _debug_visible: bool = true
 
@@ -44,6 +45,9 @@ func _ready() -> void:
 	_louse.died.connect(_on_louse_died)
 	_louse.respawned.connect(_on_louse_respawned)
 
+	# Конец забега (победа/поражение) ведёт на соответствующий экран.
+	GameState.run_finished.connect(_on_run_finished)
+
 	_debug_label.visible = _debug_visible
 	_status_label.text = "Вошь на волосе. Вертикальный волос: W/S — ползти, A/D — раскачка. Горизонтальный: A/D — ползти. Space на пересечении — переключение, в пике — разлёт."
 	_update_debug()
@@ -53,7 +57,8 @@ func _process(_delta: float) -> void:
 	_update_debug()
 
 
-# Клавиши на уровне: R — рестарт, F1 — отладка, Esc — в меню.
+# Клавиши на уровне: R — рестарт, F1 — отладка, F2 — победа (для проверки),
+# Esc — пауза (а не выход в меню, как раньше).
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart"):
 		GameState.reset_run()
@@ -62,8 +67,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		_debug_visible = not _debug_visible
 		_debug_label.visible = _debug_visible
 		_louse.set_debug_draw(_debug_visible)
+	elif event.is_action_pressed("debug_finish"):
+		# Отладочная победа: в M5 её заменит настоящий GoalArea.
+		GameState.finish_run(true)
 	elif event.is_action_pressed("pause"):
-		SceneRouter.go_to_menu()
+		_toggle_pause()
+
+
+# Пауза/возобновление: замораживаем игру и показываем оверлей PauseMenu.
+func _toggle_pause() -> void:
+	var to_pause: bool = not get_tree().paused
+	SceneRouter.set_paused(to_pause)
+	_pause_menu.set_pause_overlay(to_pause)
+
+
+# Конец забега: показываем Victory (победа) или GameOver (поражение).
+func _on_run_finished(won: bool) -> void:
+	_pause_menu.set_pause_overlay(false)
+	if won:
+		SceneRouter.go_to_victory()
+	else:
+		SceneRouter.go_to_game_over()
 
 
 # ---------------------------------------------------------------------------

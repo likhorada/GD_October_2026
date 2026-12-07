@@ -222,7 +222,18 @@ func respawn_at_safe_point() -> void:
 	_swing_strength = 0.0
 	_swing_time = 0.0
 
-	if _safe_strand != null and is_instance_valid(_safe_strand):
+	# Приоритет респавна (по ГДД): чекпоинт (с полными жизнями) > последняя
+	# безопасная точка на волосе > стартовая точка уровня.
+	if GameState.checkpoint_id != "":
+		GameState.restore_lives()
+		global_position = GameState.checkpoint_position
+		var nearest_after_checkpoint: Dictionary = _find_nearest_hair(grab_radius)
+		if not nearest_after_checkpoint.is_empty():
+			_attach_to(nearest_after_checkpoint["strand"], nearest_after_checkpoint["t"])
+		else:
+			_state = State.FREE
+		_invulnerability = 1.0
+	elif _safe_strand != null and is_instance_valid(_safe_strand):
 		# Есть сохранённая безопасная точка — прикрепляемся к ней сразу.
 		_attach_to(_safe_strand, _safe_t)
 		_invulnerability = 1.0

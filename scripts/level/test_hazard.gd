@@ -25,3 +25,6 @@ func _ready() -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if body is Louse:
 		body.take_damage(damage_amount)
+	elif body.has_method("on_hazard_hit"):
+		# NPC-вши не имеют жизней: просто "попадают в ловушку" и прячутся.
+		body.on_hazard_hit()

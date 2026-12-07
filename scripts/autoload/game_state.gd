@@ -57,6 +57,13 @@ func damage(amount: int = 1) -> bool:
 	return false
 
 
+# Полное восстановление жизней (по ГДД: после смерти — откат к чекпоинту,
+# жизни восстанавливаются до 3).
+func restore_lives() -> void:
+	lives = MAX_LIVES
+	lives_changed.emit(lives, MAX_LIVES)
+
+
 # Аптечка: лечение + счётчик собранных (для статистики).
 func heal(amount: int = 1) -> bool:
 	if lives >= MAX_LIVES:

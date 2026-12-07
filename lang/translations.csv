@@ -24,3 +24,9 @@ GAMEOVER_SUB,Out of lives,Жизни кончились
 GAMEOVER_RETRY,Try again,Попробовать снова
 VICTORY_TITLE,Victory!,Победа!
 VICTORY_SUB,"The louse reached the hairline","Вошь добралась до линии роста волос"
+EVENT_HAND_WARN,"A hand is scratching your head! Stop and stay on a hair.","Рука чешет голову! Остановись и задержись на волосе."
+EVENT_HAND_ACTIVE,"Stay still on a hair!","Стой неподвижно на волосе!"
+EVENT_COMB_WARN,"A comb! Hold on in the middle of the bunch or go lower.","Гребень! Закрепись в середине пучка или спускайся ниже."
+EVENT_COMB_ACTIVE,"Safe spot: middle of the bunch.","Безопасно: середина пучка."
+EVENT_SHAMPOO_WARN,"Shampoo is rising! Move up along the hair tips.","Шампунь поднимается! Уходи по кончикам волос вверх."
+EVENT_SHAMPOO_ACTIVE,"Move up! Shampoo is rising.","Поднимайся! Шампунь идёт снизу."

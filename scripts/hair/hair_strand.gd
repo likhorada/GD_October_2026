@@ -163,6 +163,13 @@ func set_player_swing(strength: float, phase: float) -> void:
 	_update_visuals()
 
 
+# Пересборка формы после ручного изменения bend/lean.
+# Нужно событию "гребень": оно собирает пряди в пучок и возвращает их обратно.
+func regenerate_shape() -> void:
+	_generate_base_points()
+	_update_visuals()
+
+
 # Основные точки пряди (форма без покачивания), считаются один раз в _ready.
 func _generate_base_points() -> void:
 	_base_points.clear()

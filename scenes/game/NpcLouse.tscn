@@ -1,0 +1,21 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/npc/npc_louse.gd" id="1_npc"]
+[ext_resource type="Texture2D" path="res://assets/sprites/louse.png" id="2_texture"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_npc"]
+radius = 6.0
+
+[node name="NpcLouse" type="StaticBody2D"]
+collision_layer = 1
+collision_mask = 0
+z_index = 4
+script = ExtResource("1_npc")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+scale = Vector2(0.8, 0.8)
+texture = ExtResource("2_texture")
+modulate = Color(0.3, 0.75, 0.85, 1)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_npc")

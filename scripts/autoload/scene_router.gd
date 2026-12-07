@@ -13,7 +13,7 @@ extends Node
 const MAIN_MENU_PATH: String = "res://scenes/ui/MainMenu.tscn"
 const INTRO_PATH: String = "res://scenes/ui/Intro.tscn"
 const SETTINGS_PATH: String = "res://scenes/ui/SettingsMenu.tscn"
-const LEVEL_PATH: String = "res://scenes/dev/HairTest.tscn"
+const LEVEL_PATH: String = "res://scenes/level/Level01.tscn"
 const GAME_OVER_PATH: String = "res://scenes/ui/GameOver.tscn"
 const VICTORY_PATH: String = "res://scenes/ui/Victory.tscn"
 

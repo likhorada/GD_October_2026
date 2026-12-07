@@ -35,6 +35,8 @@ func _ready() -> void:
 	# _spawn_hazards()
 
 	_louse.set_spawn_position(Vector2(455.0, 125.0))
+	# Вошь с самого начала прикреплена к волосу (не падает со старта).
+	_louse.spawn_attached()
 	_louse.set_debug_draw(_debug_visible)
 	_louse.attached.connect(_on_louse_attached)
 	_louse.detached.connect(_on_louse_detached)
@@ -43,7 +45,7 @@ func _ready() -> void:
 	_louse.respawned.connect(_on_louse_respawned)
 
 	_debug_label.visible = _debug_visible
-	_status_label.text = "Space — зацепиться за волос. W/S — ползти, A/D — раскачка."
+	_status_label.text = "Вошь на волосе. Вертикальный волос: W/S — ползти, A/D — раскачка. Горизонтальный: A/D — ползти. Space на пересечении — переключение, в пике — разлёт."
 	_update_debug()
 
 
@@ -159,11 +161,11 @@ func _update_debug() -> void:
 
 
 func _on_louse_attached(strand: HairStrand, strand_t: float) -> void:
-	_status_label.text = "Захват: %s, t=%.2f. W/S — ползти, A/D — раскачка, Space — отпустить." % [strand.name, strand_t]
+	_status_label.text = "Захват: %s, t=%.2f. Space на пересечении — переключение, в пике раскачки — разлёт." % [strand.name, strand_t]
 
 
 func _on_louse_detached() -> void:
-	_status_label.text = "Отцепление. Space рядом с волосом — снова зацепиться."
+	_status_label.text = "В полёте. Space рядом с волосом — снова зацепиться."
 
 
 func _on_louse_hurt() -> void:

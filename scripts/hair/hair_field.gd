@@ -54,44 +54,40 @@ func find_nearest(world_position: Vector2, max_distance: float = INF) -> Diction
 	return best
 
 
-# Прядь в боковом направлении от текущей (для переползания A/D на пересечении).
-# Сравнивает с углом max_angle_degrees: насколько направление на соседнюю
-# прядь совпадает с нажатой боковой клавишей. Если прядь проходит прямо
-# через точку (расстояние <= 5 px) — угол не проверяем, пересечение очевидно.
-func find_next_strand(
-	anchor: Vector2,
+# Кандидат для Space-переключения на пересечении.
+# Среди соседних прядей, в радиусе radius от current_strand, выбираем такую,
+# что: (1) близка к воше, (2) максимально ПЕРПЕНДИКУЛЯРНА текущей пряди
+# (штраф за параллельность через модуль скалярного произведения касательных —
+# параллельные пряди рядом это не пересечение, и переключаться на них не нужно).
+# Возвращает словарь {strand, point, t, distance} или {} если кандидатов нет.
+func find_switch_candidate(
+	world_position: Vector2,
 	current_strand: HairStrand,
-	direction: Vector2,
-	max_distance: float,
-	max_angle_degrees: float
+	radius: float
 ) -> Dictionary:
+	var own: Dictionary = current_strand.get_closest_point(world_position)
+	var own_tangent: Vector2 = Vector2.DOWN
+	if not own.is_empty():
+		own_tangent = current_strand.get_tangent_at(own["t"])
+
 	var best: Dictionary = {}
-	var normalized_direction: Vector2 = direction.normalized()
-	var minimum_dot: float = cos(deg_to_rad(max_angle_degrees))
 
 	for strand in _get_strands():
 		if strand == current_strand:
 			continue
 
-		var candidate: Dictionary = strand.get_closest_point(anchor)
+		var candidate: Dictionary = strand.get_closest_point(world_position)
 		if candidate.is_empty():
 			continue
 
-		var delta: Vector2 = candidate["point"] - anchor
-		var distance: float = delta.length()
-		if distance > max_distance:
+		var distance: float = candidate["distance"]
+		if distance > radius:
 			continue
 
-		var alignment: float = 1.0
-		if distance > 5.0:
-			alignment = normalized_direction.dot(delta / distance)
-			if alignment < minimum_dot:
-				continue
+		# parallelism = 1 для параллельных прядей, 0 для пересечения под 90°.
+		var parallelism: float = absf(own_tangent.normalized().dot(strand.get_tangent_at(candidate["t"])))
+		var score: float = distance + parallelism * 30.0
 
-		# Оценка = дистанция + штраф за угол; выбираем наименьшую.
-		candidate["approach"] = distance
-		candidate["alignment"] = alignment
-		var score: float = distance + (1.0 - alignment) * 24.0
 		if best.is_empty() or score < best["score"]:
 			candidate["score"] = score
 			best = candidate

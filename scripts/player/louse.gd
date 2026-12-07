@@ -45,10 +45,10 @@ enum State {
 @export var air_drag: float = 180.0
 # РАДИУС ЗАХВАТА ПРОБЕЛОМ — увеличен по просьбе (было 155, стало 220).
 @export var grab_radius: float = 220.0
-# Насколько близко должен быть другой волос, чтобы сработало переползание A/D.
-@export var transfer_radius: float = 42.0
-# Допустимый угол между нажатой боковой клавишей и направлением на соседний волос.
-@export var transfer_angle_degrees: float = 72.0
+# РАДИУС ПЕРЕКЛЮЧЕНИЯ НА ПЕРЕСЕЧЕНИИ: если рядом (в этом радиусе) есть другой
+# волос, Space переключает вошь на него (вместо отрыва).
+# ТЮНИНГ: больше — переключаться легче, но крестики перестают быть "точными".
+@export var intersection_switch_radius: float = 56.0
 # "Буфер" захвата: если нажать Space чуть раньше, чем подлететь к волосу, захват всё равно сработает.
 @export var grab_buffer_time: float = 0.15
 # Пауза после захвата/отрыва, чтобы не было случайных переползаний.
@@ -68,6 +68,12 @@ enum State {
 @export var swing_base_omega: float = 3.2
 # Скорость затухания раскачки (единиц силы в секунду).
 @export var swing_decay: float = 0.12
+# ПОРОГ УГЛА РАСКАЧКИ (ваш вариант 45°/135° к горизонту): раскачка A/D активна
+# только на волосах, которые ближе к вертикали (отклонение касательной волоса
+# от вертикали <= swing_angle_band_deg). На более горизонтальных волосах A/D
+# ПОЛЗУТ, а раскачка полностью отключена.
+# ТЮНИНГ: 45 — классика, 30 — строже (почти только вертикальные), 60 — мягче.
+@export var swing_angle_band_deg: float = 45.0
 # Минимальная пауза между "насосами" раскачки (защита от дабл-кликов).
 @export var swing_pump_cooldown: float = 0.22
 # Порог силы раскачки, начиная с которого Space делает мощный отрыв.
@@ -152,19 +158,25 @@ func get_state_name() -> String:
 	return "UNKNOWN"
 
 
-# Текст для отладочной панели (показывает и силу раскачки).
+# Текст для отладочной панели (показывает силу раскачки и режим клавиш).
 func get_debug_text() -> String:
 	var strand_text: String = "—"
 	if _current_strand != null and is_instance_valid(_current_strand):
 		strand_text = "%s, t=%.2f" % [_current_strand.name, _current_t]
 
-	return "Состояние: %s\nВолос: %s\nЖизни: %d/%d\nСкорость: %.0f\nРаскачка: %.0f%%" % [
+	var mode_text: String = "—"
+	if _current_strand != null and is_instance_valid(_current_strand):
+		# Подсказываем, что сейчас делают клавиши на этом волосе.
+		mode_text = "горизонт. (A/D ползут)" if _is_strand_horizontal() else "вертик. (A/D раскачка)"
+
+	return "Состояние: %s\nВолос: %s\nЖизни: %d/%d\nСкорость: %.0f\nРаскачка: %.0f%%\nРежим: %s" % [
 		get_state_name(),
 		strand_text,
 		GameState.lives,
 		GameState.MAX_LIVES,
 		velocity.length(),
 		_swing_strength * 100.0,
+		mode_text,
 	]
 
 
@@ -242,17 +254,26 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 
 
-# Space: ключевая клавиша-переключатель. На земле/в воздухе — захват ближайшей
-# пряди; на волосе — отрыв (в пике раскачки отрыв становится перелётом).
+# Space — ключевая клавиша: переключение / отрыв / захват.
+# Приоритеты вмешательства:
+#   1) рядом пересечение волос   -> Space ПЕРЕКЛЮЧАЕТ на соседний волос;
+#   2) волос раскачан в пике     -> Space делает разлёт-перелёт;
+#   3) иначе                     -> обычный отрыв.
+# В воздухе Space всегда захват ближайшей пряди.
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("grab"):
 		if _state == State.ATTACHED:
-			_detach(Vector2.ZERO)
+			# Переключение важнее разлёта: на самих крестиках тайминг-прыжок не нужен.
+			if not _try_switch_at_intersection():
+				_detach(Vector2.ZERO)
 		elif _state == State.FREE:
 			_grab_buffer = grab_buffer_time
 
 
-# --- Поведение, когда вошь сидит на волосе ---
+# Ориентация волоса решает, что делают клавиши:
+# - волос ближе к вертикали  -> W/S ползут, A/D раскачивают;
+# - волос почти горизонтален -> A/D ползут влево-вправо, W/S ничего,
+#   раскачка отключена (ограничение по углу 45°/135° к горизонту).
 func _update_attached(delta: float) -> void:
 	if _current_strand == null or not is_instance_valid(_current_strand):
 		_current_strand = null
@@ -260,37 +281,54 @@ func _update_attached(delta: float) -> void:
 		return
 
 	var horizontal: float = Input.get_axis("move_left", "move_right")
-	# ОДНОЗНАЧНОЕ УПРАВЛЕНИЕ: только W/S (и стрелки вверх/вниз) двигают по волосу.
-	# Боковые клавиши НЕ двигают вошь вверх/вниз — они качают и переползают.
 	var vertical: float = Input.get_axis("move_up", "move_down")
 
-	# 1) Переползание: если рядом в направлении A/D есть другой волос (пересечение),
-	#    A/D переводит вошь на него. Это приоритетнее раскачки в этом кадре.
-	if absf(horizontal) > 0.01 and _detach_cooldown <= 0.0:
-		if _try_transfer(signf(horizontal)):
-			return
+	if _is_strand_horizontal():
+		# На горизонтальном волосе "вперёд" — это A/D. Знак зависит от того,
+		# куда смотрит кончик (tangent.x), чтобы D всегда вёл к кончику,
+		# а A — к корню, неважно, наклонён волос влево или вправо.
+		var along: float = horizontal * signf(_current_strand.get_tangent_at(_current_t).x)
+		_crawl(along, delta)
+	else:
+		# Раскачка: чередующиеся A/D в такт волны качают прядь. Автопереползания
+		# на пересечении БОЛЬШЕ НЕТ — только осмысленный Space.
+		_update_swing(horizontal, delta)
+		_crawl(vertical, delta)
 
-	# 2) Раскачка: чередующиеся A/D в такт движению волны качают прядь.
-	#    Максимальный размах получается у кончиков (см. HairStrand._sway_offset).
-	_update_swing(horizontal, delta)
-
-	# 3) Ползание W/S вдоль волоса (t от 0 — корень, до 1 — кончик).
-	if absf(vertical) > 0.01:
-		var strand_length: float = maxf(_current_strand.strand_length, 1.0)
-		_current_t = clampf(
-			_current_t + vertical * (crawl_speed / strand_length) * delta,
-			min_t_on_strand,  # не выше скальпа
-			1.0
-		)
-
-		# Дошёл до кончика и продолжаешь вниз — срываешься.
-		if _current_t >= 1.0 and vertical > 0.0:
-			_detach(Vector2.ZERO)
-			return
-
-	# 4) Передаём силу раскачки самой пряди (визуально и физически качается она).
+	# Передаём силу раскачки пряди и ставим вошь на её текущую точку.
 	_update_attached_transform()
 	_update_safe_point(delta)
+
+
+# Горизонтален ли текущий волос (касательная почти параллельна земной линии).
+func _is_strand_horizontal() -> bool:
+	if _current_strand == null:
+		return false
+
+	var tangent: Vector2 = _current_strand.get_tangent_at(_current_t)
+	# Угол касательной к горизонту, приведённый к диапазону 0..180 градусов.
+	var angle_from_horizontal: float = rad_to_deg(absf(angle_difference(tangent.angle(), 0.0)))
+	return (
+		angle_from_horizontal < swing_angle_band_deg
+		or angle_from_horizontal > 180.0 - swing_angle_band_deg
+	)
+
+
+# Ползание вдоль волоса: меняем t (0 — корень, 1 — кончик). along > 0 — к кончику.
+func _crawl(along: float, delta: float) -> void:
+	if _current_strand == null or absf(along) <= 0.01:
+		return
+
+	var strand_length: float = maxf(_current_strand.strand_length, 1.0)
+	_current_t = clampf(
+		_current_t + along * (crawl_speed / strand_length) * delta,
+		min_t_on_strand,  # не выше скальпа
+		1.0
+	)
+
+	# Дошёл до кончика и продолжаешь в ту же сторону — срываешься.
+	if _current_t >= 1.0 and along > 0.0:
+		_detach(Vector2.ZERO)
 
 
 # Раскачка: "насос" при нажатии в ту же сторону, куда качается волна.
@@ -354,19 +392,33 @@ func _find_nearest_hair(max_distance: float) -> Dictionary:
 	return _hair_field.find_nearest(global_position, max_distance)
 
 
-# Переползание A/D на пересечении. Выбирает прядь в боковом направлении.
-func _try_transfer(horizontal_direction: float) -> bool:
+# Старт уровня: вошь с самого начала прикреплена к ближайшему волосу.
+# Спавн-позицию для респавна передвигаем на точку прикрепления, чтобы при
+# падении без безопасной точки вошь возвращалась именно на волос, а не в воздух.
+func spawn_attached() -> void:
+	_find_hair_field()
+	if _hair_field == null:
+		return
+
+	var nearest: Dictionary = _hair_field.find_nearest(global_position, grab_radius)
+	if nearest.is_empty():
+		return
+
+	_attach_to(nearest["strand"], nearest["t"])
+	_spawn_position = global_position
+
+
+# Переключение на пересечении: если рядом (в intersection_switch_radius) есть
+# соседний волос — Space переводит вошь на него, а не отцепляет.
+# Так игрок САМ выбирает момент, и нет случайных "автоперелетов" на крестиках.
+func _try_switch_at_intersection() -> bool:
 	if _hair_field == null or _current_strand == null:
 		return false
 
-	var anchor: Vector2 = _current_strand.get_point_at(_current_t)
-	var direction: Vector2 = Vector2(horizontal_direction, 0.0)
-	var candidate: Dictionary = _hair_field.find_next_strand(
-		anchor,
+	var candidate: Dictionary = _hair_field.find_switch_candidate(
+		global_position,
 		_current_strand,
-		direction,
-		transfer_radius,
-		transfer_angle_degrees
+		intersection_switch_radius
 	)
 
 	if candidate.is_empty():

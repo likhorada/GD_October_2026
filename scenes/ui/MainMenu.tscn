@@ -99,6 +99,6 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(0.501961, 0.435294, 0.396078, 1)
-text = "W/S — ползти по волосу, A/D — раскачка (на пересечении — переползти), Space — зацепиться/отрыв, Esc — меню"
+text = "Вертикальный волос: W/S — ползти, A/D — раскачка. Горизонтальный: A/D — ползти. Space на пересечении — переключение, в пике — разлёт. Esc — меню"
 horizontal_alignment = 1
 vertical_alignment = 1

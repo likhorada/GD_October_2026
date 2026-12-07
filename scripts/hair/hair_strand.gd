@@ -1,40 +1,87 @@
+# =============================================================================
+# HairStrand (прядь волоса) — одна волосинка.
+#
+# ДЛЯ НОВИЧКОВ:
+# - Узел Node2D — точка со склонением/поворотом на сцене. Прядь строится из
+#   точек Line2D (линия) внутри этого узла.
+# - Прядь параметризована t от 0..1: t=0 — корень (крепится к коже головы),
+#   t=1 — кончик. Всё, что возвращает "точку на пряди", принимает t.
+# - Покачивание (sway) — просто синусоида, прибавляемая к координате X точек.
+#   Чем ближе к кончику, тем больше размах: множитель t*t.
+# - Игрок может РАСКАЧИВАТЬ прядь нажатием A/D в такт: сила раскачки из Louse
+#   приходит сюда через set_player_swing() и добавляется к обычному покачиванию.
+# =============================================================================
+
 class_name HairStrand
 extends Node2D
 
+# ---------------------------------------------------------------------------
+# ТЮНИНГ: меняйте в Inspector, не трогая код.
+# ---------------------------------------------------------------------------
+
 @export_group("Shape")
+# Длина пряди в пикселях (по оси Y локальных координат).
 @export var strand_length: float = 480.0
+# Толщина линии волоса.
 @export var thickness: float = 10.0
+# Изгиб пряди (отклонение X на кончике, больше = сильнее гнута).
 @export var bend: float = 50.0
+# Наклон в основании (линейное смещение X).
 @export var lean: float = 0.0
+# Сколько сегментов у линии (больше = плавнее, дороже).
 @export var segments: int = 24
+# Лёгкая "волна" вдоль пряди (заглушка для живости).
 @export var wiggle: float = 6.0
 @export var wiggle_waves: float = 2.0
 
 @export_group("Sway")
+# Амплитуда фонового (автоматического) покачивания, пиксели.
 @export var sway_amplitude: float = 14.0
+# Скорость фонового покачивания.
 @export var sway_speed: float = 1.1
+# Сдвиг фазы (чтобы соседние пряди качались не в такт).
 @export var sway_phase: float = 0.0
+# Сколько "волн" укладывается по пряди.
 @export var sway_waves: float = 1.0
+
+@export_group("Player Swing")
+# МАКСИМАЛЬНЫЙ РАЗМАХ РАСКАЧКИ ИГРОКОМ у кончика, пиксели.
+# Раскачка A/D — это сюда: вошь накачивает силу в Louse, прядь отклоняется.
+# Множитель t*t делает так, что у корня отклонения почти нет, а у кончика —
+# максимум (физически: конец волоса подвижнее, его раскачать проще).
+@export var player_swing_amplitude: float = 120.0
+# Скорость затухания раскачки после того, как вошь отпустила прядь (сек^-1).
+@export var player_swing_decay: float = 0.6
 
 @export_group("Visuals")
 @export var main_color: Color = Color(0.27, 0.15, 0.1, 1.0)
 @export var highlight_color: Color = Color(0.47, 0.29, 0.19, 1.0)
 @export var show_highlight: bool = true
+# Цвет маркера-кончика (где волос заканчивается).
+@export var tip_color: Color = Color(0.36, 0.2, 0.13, 1.0)
 
+# Текущее время покачивания (обновляет HairField каждый кадр).
 var sway_time: float = 0.0
+
+# Текущая сила игроцкой раскачки 0..1 и фаза волны.
+var _player_swing_strength: float = 0.0
+var _player_swing_time: float = 0.0
 
 var _base_points: PackedVector2Array = PackedVector2Array()
 var _main_line: Line2D
 var _highlight_line: Line2D
+var _tip_cap: Polygon2D
 
 
 func _ready() -> void:
 	add_to_group("hair_strand")
 	_generate_base_points()
 	_build_lines()
+	_build_tip_cap()
 	_update_visuals()
 
 
+# Точка на пряди по t (0 — корень, 1 — кончик), с учётом покачивания и раскачки.
 func get_point_at(t: float) -> Vector2:
 	var clamped_t: float = clampf(t, 0.0, 1.0)
 	var local_point: Vector2 = _sample_base_point(clamped_t)
@@ -42,6 +89,7 @@ func get_point_at(t: float) -> Vector2:
 	return to_global(local_point)
 
 
+# Направление вдоль пряди в точке t (нужно вше для поворота и полёта).
 func get_tangent_at(t: float) -> Vector2:
 	var before: Vector2 = get_point_at(t - 0.015)
 	var after: Vector2 = get_point_at(t + 0.015)
@@ -57,6 +105,9 @@ func get_root_global() -> Vector2:
 	return to_global(Vector2.ZERO)
 
 
+# Ближайшая точка пряди к заданной мировой позиции.
+# Возвращает словарь {strand, point, t, distance} или {} если точек мало.
+# Используется для захвата Space и переползания A/D.
 func get_closest_point(global_position_to_check: Vector2) -> Dictionary:
 	if _base_points.size() < 2:
 		return {}
@@ -94,11 +145,25 @@ func get_closest_point(global_position_to_check: Vector2) -> Dictionary:
 	}
 
 
-func set_sway_time(value: float) -> void:
+# Обновление времени покачивания. DELTA НУЖНА ТОЛЬКО ДЛЯ затухания раскачки.
+func set_sway_time(value: float, delta: float = 0.0) -> void:
 	sway_time = value
+
+	# Раскачка игрока затухает сама, если вша больше не качает прядь.
+	if delta > 0.0 and _player_swing_strength > 0.0:
+		_player_swing_strength = maxf(0.0, _player_swing_strength - player_swing_decay * delta)
+
 	_update_visuals()
 
 
+# Вша передаёт сюда силу (0..1) и фазу своей раскачки.
+func set_player_swing(strength: float, phase: float) -> void:
+	_player_swing_strength = clampf(strength, 0.0, 1.0)
+	_player_swing_time = phase
+	_update_visuals()
+
+
+# Основные точки пряди (форма без покачивания), считаются один раз в _ready.
 func _generate_base_points() -> void:
 	_base_points.clear()
 	var point_count: int = maxi(segments, 2)
@@ -110,6 +175,7 @@ func _generate_base_points() -> void:
 		_base_points.append(Vector2(x, strand_length * t))
 
 
+# Линейная интерполяция точки по базовому массиву (без покачивания).
 func _sample_base_point(t: float) -> Vector2:
 	if _base_points.is_empty():
 		return Vector2.ZERO
@@ -122,14 +188,24 @@ func _sample_base_point(t: float) -> Vector2:
 	return _base_points[index].lerp(_base_points[next_index], local_t)
 
 
+# ЧИСЛО ДЛЯ БАЛАНСА: итоговое боковое отклонение в точке t.
+# Состоит из фонового покачивания + раскачки игрока. Множитель t*t даёт
+# "закреплённость у корня" и максимальную свободу у кончика.
 func _sway_offset(t: float) -> float:
-	if is_zero_approx(sway_amplitude):
-		return 0.0
+	var total: float = 0.0
 
-	var wave: float = sin(sway_time * sway_speed + sway_phase + t * TAU * sway_waves)
-	return wave * sway_amplitude * t * t
+	if not is_zero_approx(sway_amplitude):
+		var wave: float = sin(sway_time * sway_speed + sway_phase + t * TAU * sway_waves)
+		total += wave * sway_amplitude
+
+	if not is_zero_approx(_player_swing_strength):
+		var swing_wave: float = cos(_player_swing_time + t * 2.0)
+		total += swing_wave * _player_swing_strength * player_swing_amplitude
+
+	return total * t * t
 
 
+# Создание визуала линии (Line2D) и блика.
 func _build_lines() -> void:
 	_main_line = Line2D.new()
 	_main_line.name = "MainLine"
@@ -153,6 +229,23 @@ func _build_lines() -> void:
 	_main_line.add_child(_highlight_line)
 
 
+# Маркер-точка на кончике пряди, чтобы было видно, где волос заканчивается.
+func _build_tip_cap() -> void:
+	_tip_cap = Polygon2D.new()
+	_tip_cap.name = "TipCap"
+	_tip_cap.color = tip_color
+
+	# Маленький круг из 12 точек радиусом, зависящим от толщины.
+	var radius: float = maxf(2.0, thickness * 0.7)
+	var circle: PackedVector2Array = PackedVector2Array()
+	for index in range(12):
+		var angle: float = TAU * float(index) / 12.0
+		circle.append(Vector2(cos(angle), sin(angle)) * radius)
+	_tip_cap.polygon = circle
+	add_child(_tip_cap)
+
+
+# Пересчёт вершин линии и маркера кончика под текущее покачивание.
 func _update_visuals() -> void:
 	if _main_line == null or _base_points.is_empty():
 		return
@@ -169,3 +262,7 @@ func _update_visuals() -> void:
 	_highlight_line.width = maxf(1.0, thickness * 0.28)
 	_highlight_line.default_color = highlight_color
 	_highlight_line.visible = show_highlight
+
+	# Маркер кончика следует за последней точкой пряди.
+	if _tip_cap != null:
+		_tip_cap.position = points[-1]

@@ -1,7 +1,20 @@
+# =============================================================================
+# HairTest — отладочная сцена M2: поле волос + вошь + граница скальпа.
+#
+# ДЛЯ НОВИЧКОВ:
+# - Этот скрипт стоит на корневом узле сцены scenes/dev/HairTest.tscn и
+#   занимается только "сборкой теста" кодом: раскидывает пряди, края кожи,
+#   ловит клавиши рестарта и обновляет подсказки.
+# - Сами пряди и вша тут не нарисованы вручную — они создаются из отдельных
+#   сцен: HairStrand.tscn (прядь) и Louse.tscn (вошь).
+# =============================================================================
+
 extends Node2D
 
+# Заранее загруженные сцены: HairStrand и (по желанию) препятствие.
 const HAIR_SCENE: PackedScene = preload("res://scenes/game/HairStrand.tscn")
-const HAZARD_SCENE: PackedScene = preload("res://scenes/game/TestHazard.tscn")
+# TODO(M4): препятствия отключены — смотрите docs/Как-расставить-препятствия.md
+# const HAZARD_SCENE: PackedScene = preload("res://scenes/game/TestHazard.tscn")
 
 @onready var _hair_field: HairField = $HairField
 @onready var _louse: Louse = $Louse
@@ -12,9 +25,14 @@ var _debug_visible: bool = true
 
 
 func _ready() -> void:
+	# Цвет фона без настоящей текстуры (пустой canvas заливается им).
 	RenderingServer.set_default_clear_color(Color(0.93, 0.81, 0.7))
+
 	_spawn_strands()
-	_spawn_hazards()
+	_spawn_scalp()
+	# ПРЕПЯТСТВИЯ ВРЕМЕННО ОТКЛЮЧЕНЫ (плейсхолдеры делали уровень непроходимым).
+	# Как вернуть — см. docs/Как-расставить-препятствия.md.
+	# _spawn_hazards()
 
 	_louse.set_spawn_position(Vector2(455.0, 125.0))
 	_louse.set_debug_draw(_debug_visible)
@@ -25,7 +43,7 @@ func _ready() -> void:
 	_louse.respawned.connect(_on_louse_respawned)
 
 	_debug_label.visible = _debug_visible
-	_status_label.text = "Space — зацепиться за волос. A/D — ползти и переползать. Space — отпустить."
+	_status_label.text = "Space — зацепиться за волос. W/S — ползти, A/D — раскачка."
 	_update_debug()
 
 
@@ -33,6 +51,7 @@ func _process(_delta: float) -> void:
 	_update_debug()
 
 
+# Клавиши на уровне: R — рестарт, F1 — отладка, Esc — в меню.
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart"):
 		GameState.reset_run()
@@ -45,6 +64,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		SceneRouter.go_to_menu()
 
 
+# ---------------------------------------------------------------------------
+# Расстановка прядей тестовой сцены.
+# ТЮНИНГ: правьте этот массив, чтобы менять уровень без редактора.
+# key      — что значит
+# position — точка крепления пряди (к коже головы)
+# length   — длина волоса, px
+# bend     — изгиб (положительный вправо), px
+# lean     — наклон у корня, px
+# rotation — поворот всего волоса, градусы
+# thickness — толщина линии (необязательно, по умолчанию 9)
+# ---------------------------------------------------------------------------
 func _spawn_strands() -> void:
 	var strands: Array[Dictionary] = [
 		{"position": Vector2(180, 95), "length": 540.0, "bend": 60.0, "lean": -30.0, "rotation": -3.0},
@@ -78,20 +108,48 @@ func _spawn_strands() -> void:
 		_hair_field.add_child(strand)
 
 
-func _spawn_hazards() -> void:
-	var hazards: Array[Dictionary] = [
-		{"position": Vector2(360, 430), "rotation": 0.0},
-		{"position": Vector2(880, 505), "rotation": 8.0},
-		{"position": Vector2(1080, 380), "rotation": -6.0},
-		{"position": Vector2(700, 370), "rotation": -80.0},
-		{"position": Vector2(620, 430), "rotation": -99.0},
-	]
+# Граница кожи головы: тёмная полоса сверху + светлая кромка, из которой
+# растут волосы. Чисто визуальный placeholder для M2.
+func _spawn_scalp() -> void:
+	var band: Polygon2D = Polygon2D.new()
+	band.name = "ScalpBand"
+	band.z_index = -6
+	# Прямоугольник: от x=-200 до x=1480 (шире экрана), от y=-200 до y=120
+	# (все корни прядей оказываются на "коже", граница — на кромке).
+	band.polygon = PackedVector2Array([
+		Vector2(-200, -200), Vector2(1480, -200),
+		Vector2(1480, 120), Vector2(-200, 120),
+	])
+	band.color = Color(0.44, 0.26, 0.17, 1.0)
+	add_child(band)
 
-	for data in hazards:
-		var hazard: Area2D = HAZARD_SCENE.instantiate() as Area2D
-		hazard.position = data["position"]
-		hazard.rotation = deg_to_rad(data["rotation"])
-		add_child(hazard)
+	var edge: Line2D = Line2D.new()
+	edge.name = "ScalpEdge"
+	edge.z_index = -6
+	edge.width = 3.0
+	edge.default_color = Color(0.2, 0.1, 0.07, 1.0)
+	edge.points = PackedVector2Array([Vector2(-200, 122), Vector2(1480, 122)])
+	add_child(edge)
+
+
+# ---------------------------------------------------------------------------
+# Плейсхолдеры препятствий ОТКЛЮЧЕНЫ, код сохранён для M4.
+# ПРИМЕР РАССТАНОВКИ (вручную и кодом) — в docs/Как-расставить-препятствия.md.
+# ---------------------------------------------------------------------------
+# func _spawn_hazards() -> void:
+# 	var hazards: Array[Dictionary] = [
+# 		{"position": Vector2(360, 430), "rotation": 0.0},
+# 		{"position": Vector2(880, 505), "rotation": 8.0},
+# 		{"position": Vector2(1080, 380), "rotation": -6.0},
+# 		{"position": Vector2(700, 370), "rotation": -80.0},
+# 		{"position": Vector2(620, 430), "rotation": -99.0},
+# 	]
+#
+# 	for data in hazards:
+# 		var hazard: Area2D = HAZARD_SCENE.instantiate() as Area2D
+# 		hazard.position = data["position"]
+# 		hazard.rotation = deg_to_rad(data["rotation"])
+# 		add_child(hazard)
 
 
 func _update_debug() -> void:
@@ -101,7 +159,7 @@ func _update_debug() -> void:
 
 
 func _on_louse_attached(strand: HairStrand, strand_t: float) -> void:
-	_status_label.text = "Захват: %s, t=%.2f. A/D — ползти, Space — отпустить." % [strand.name, strand_t]
+	_status_label.text = "Захват: %s, t=%.2f. W/S — ползти, A/D — раскачка, Space — отпустить." % [strand.name, strand_t]
 
 
 func _on_louse_detached() -> void:

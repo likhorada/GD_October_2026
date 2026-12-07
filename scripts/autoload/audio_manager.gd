@@ -1,5 +1,17 @@
+# =============================================================================
+# AudioManager — автозагружаемый одиночка (autoload) для музыки и звуков.
+#
+# ДЛЯ НОВИЧКОВ:
+# - Создаёт две звуковые шины (buses): Music и SFX, отправляя их в Master.
+#   Шины видны в нижней панели Godot ("Аудио") и позволяют раздельно
+#   регулировать громкость музыки и эффектов.
+# - Звуки играют в несколько "голосов" (SFX_VOICE_COUNT), чтобы выстрел
+#   шампуня и другие эффекты не перебивали друг друга.
+# =============================================================================
+
 extends Node
 
+# ТЮНИНГ: сколько одновременных звуковых эффектов поддерживать.
 const SFX_VOICE_COUNT: int = 8
 
 var music_player: AudioStreamPlayer
@@ -11,11 +23,13 @@ func _ready() -> void:
 	_ensure_bus("Music")
 	_ensure_bus("SFX")
 
+	# Один бесконечный плеер для фоновой музыки.
 	music_player = AudioStreamPlayer.new()
 	music_player.name = "MusicPlayer"
 	music_player.bus = "Music"
 	add_child(music_player)
 
+	# Пул коротких эффектов: берём по очереди, чтобы звук не обрывался.
 	for index in range(SFX_VOICE_COUNT):
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
 		player.name = "SfxPlayer%d" % index
@@ -23,10 +37,12 @@ func _ready() -> void:
 		add_child(player)
 		sfx_players.append(player)
 
+	# Громкость подтягиваем из настроек.
 	Settings.master_volume_changed.connect(_on_master_volume_changed)
 	Settings.apply_master_volume()
 
 
+# Создаёт шину, если её ещё нет.
 func _ensure_bus(bus_name: String) -> void:
 	if AudioServer.get_bus_index(bus_name) >= 0:
 		return
@@ -41,6 +57,7 @@ func _on_master_volume_changed(_value: float) -> void:
 	Settings.apply_master_volume()
 
 
+# Включает фоновую музыку (необязательно с плавным появлением).
 func play_music(stream: AudioStream, fade_in: bool = false) -> void:
 	if stream == null:
 		return
@@ -56,6 +73,7 @@ func stop_music() -> void:
 	music_player.stop()
 
 
+# Один короткий звук. volume_db — громкость в децибелах (0 — как есть).
 func play_sfx(stream: AudioStream, volume_db: float = 0.0) -> void:
 	if stream == null or sfx_players.is_empty():
 		return

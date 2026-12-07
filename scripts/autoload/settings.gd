@@ -1,8 +1,20 @@
+# =============================================================================
+# Settings — автозагружаемый одиночка (autoload), хранит настройки игрока.
+#
+# ДЛЯ НОВИЧКОВ:
+# - Autoload = скрипт, который Godot создаёт ДО любой сцены и доступен везде
+#   по имени (например, Settings.master_volume). Это удобный общий "ящик".
+# - Настройки сохраняются в файл игрового пользователя: user://settings.cfg
+#   (на месте Godot сам подставляет папку пользователя/проекта).
+# =============================================================================
+
 extends Node
 
+# Сигналы — "события", на которые можно подписаться из любого скрипта.
 signal master_volume_changed(value: float)
 signal locale_changed(locale: String)
 
+# ТЮНИНГ: язык по умолчанию и громкость по умолчанию (0..1).
 const SETTINGS_PATH: String = "user://settings.cfg"
 const DEFAULT_MASTER_VOLUME: float = 0.8
 const DEFAULT_LOCALE: String = "ru"
@@ -13,9 +25,11 @@ var locale: String = DEFAULT_LOCALE
 
 
 func _ready() -> void:
+	# При старте игры сразу читаем сохранённые настройки.
 	load_settings()
 
 
+# Чтение настроек из файла (или значения по умолчанию, если файла нет).
 func load_settings() -> void:
 	var config: ConfigFile = ConfigFile.new()
 	var error: Error = config.load(SETTINGS_PATH)
@@ -28,6 +42,7 @@ func load_settings() -> void:
 		)
 		locale = str(config.get_value("general", "locale", DEFAULT_LOCALE))
 
+	# Если в файле лежит неподдерживаемый язык — откатываемся на русский.
 	if locale not in SUPPORTED_LOCALES:
 		locale = DEFAULT_LOCALE
 
@@ -36,6 +51,7 @@ func load_settings() -> void:
 	master_volume_changed.emit(master_volume)
 
 
+# Запись настроек в файл (вызывается после каждого изменения).
 func save_settings() -> void:
 	var config: ConfigFile = ConfigFile.new()
 	config.set_value("audio", "master_volume", master_volume)
@@ -46,6 +62,7 @@ func save_settings() -> void:
 		push_warning("Could not save settings to %s (error %d)." % [SETTINGS_PATH, error])
 
 
+# Публичные сеттеры: меняют значение, применяют и сохраняют.
 func set_master_volume(value: float) -> void:
 	master_volume = clampf(value, 0.0, 1.0)
 	apply_master_volume()
@@ -63,6 +80,7 @@ func set_locale(new_locale: String) -> void:
 	save_settings()
 
 
+# Применяет громкость к звуковому мастер-шине (в децибелах).
 func apply_master_volume() -> void:
 	var master_bus: int = AudioServer.get_bus_index("Master")
 	if master_bus < 0:
@@ -72,5 +90,6 @@ func apply_master_volume() -> void:
 	AudioServer.set_bus_volume_db(master_bus, linear_to_db(maxf(master_volume, 0.001)))
 
 
+# Сообщает языковому серверу Godot, какой язык перевода использовать.
 func apply_locale() -> void:
 	TranslationServer.set_locale(locale)

@@ -1,10 +1,21 @@
+# =============================================================================
+# GameState — автозагружаемый одиночка (autoload), "протокол" одного забега.
+#
+# ДЛЯ НОВИЧКОВ:
+# - Хранит то, что переживает смену сцен: жизни, чекпоинт, пакет уровня.
+#   Например, когда вошь умирает и сцена перезагружается, жизни уже здесь.
+# - MAX_LIVES — сколько жизней даётся на старт (и после чекпоинта, см. M4).
+# =============================================================================
+
 extends Node
 
+# Сигналы для UI (HUD нарисует по ним полоску жизни и т.д.).
 signal lives_changed(lives: int, max_lives: int)
 signal run_started()
 signal run_finished(won: bool)
 signal checkpoint_changed(checkpoint_id: String)
 
+# ТЮНИНГ: количество жизней в забеге.
 const MAX_LIVES: int = 3
 
 var lives: int = MAX_LIVES
@@ -14,6 +25,7 @@ var current_level: PackedScene = null
 var medkits_collected: int = 0
 
 
+# Старт нового забега / рестарт: сбрасываем всё.
 func reset_run() -> void:
 	lives = MAX_LIVES
 	checkpoint_id = ""
@@ -23,12 +35,14 @@ func reset_run() -> void:
 	run_started.emit()
 
 
+# Установка чекпоинта (в M4 события будут ставить их перед опасностями).
 func set_checkpoint(id: String, position: Vector2) -> void:
 	checkpoint_id = id
 	checkpoint_position = position
 	checkpoint_changed.emit(checkpoint_id)
 
 
+# Урон. Возвращает true, если жизни закончились (смерть забега).
 func damage(amount: int = 1) -> bool:
 	if lives <= 0:
 		return true
@@ -43,6 +57,7 @@ func damage(amount: int = 1) -> bool:
 	return false
 
 
+# Аптечка: лечение + счётчик собранных (для статистики).
 func heal(amount: int = 1) -> bool:
 	if lives >= MAX_LIVES:
 		return false
@@ -53,5 +68,6 @@ func heal(amount: int = 1) -> bool:
 	return true
 
 
+# Принудительное завершение забега с результатом (победа/поражение).
 func finish_run(won: bool) -> void:
 	run_finished.emit(won)
